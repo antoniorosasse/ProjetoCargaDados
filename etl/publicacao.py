@@ -27,20 +27,13 @@ from etl import execucao
 FASES = ['tudo', 'exportar', 'enviar', 'restaurar', 'indices', 'finalizar',
          'status']
 FASES_COM_CONFIRMACAO = ('restaurar', 'indices', 'tudo')
-
-
-def diretorio():
-    return execucao.diretorio()
-
-
-def _arquivo_estado():
-    return diretorio() / 'publicacao.json'
+NOME_ESTADO = 'publicacao.json'
 
 
 def _caminho_log(rotulo):
     carimbo = timezone.localtime().strftime('%Y%m%d-%H%M%S')
     seguro = re.sub(r'[^A-Za-z0-9._-]', '-', rotulo or 'publicacao')[:40]
-    return diretorio() / f'{carimbo}_publicacao_{seguro}.log'
+    return execucao.diretorio() / f'{carimbo}_publicacao_{seguro}.log'
 
 
 def pasta_dumps(rotulo):
@@ -48,16 +41,12 @@ def pasta_dumps(rotulo):
 
 
 def estado():
-    caminho = _arquivo_estado()
-    if not caminho.exists():
-        return None
-    try:
-        dados = json.loads(caminho.read_text())
-    except (OSError, ValueError):
-        return None
-    dados['ativo'] = execucao._pid_vivo(dados.get('pid'))
-    dados['log_linhas'] = execucao.ler_log(dados.get('log'))
-    return dados
+    """Estado da publicacao: mesma leitura de execucao.estado, outro arquivo.
+
+    Antes esta funcao era copia da de execucao so para trocar o nome do
+    arquivo; agora o nome e parametro (execucao.estado(NOME_ESTADO)).
+    """
+    return execucao.estado(NOME_ESTADO)
 
 
 def checar():
@@ -138,7 +127,7 @@ def disparar(rotulo, fase='tudo', tabelas=None, jobs=4, parar_servico=True,
         'comando': ' '.join(comando),
         'iniciado_em': timezone.localtime().isoformat(timespec='seconds'),
     }
-    _arquivo_estado().write_text(json.dumps(dados, indent=2, ensure_ascii=False))
+    execucao._arquivo_estado(NOME_ESTADO).write_text(json.dumps(dados, indent=2, ensure_ascii=False))
     return dados
 
 

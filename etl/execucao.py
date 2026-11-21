@@ -33,8 +33,10 @@ def diretorio():
     return caminho
 
 
-def _arquivo_estado():
-    return diretorio() / 'ativa.json'
+def _arquivo_estado(nome='ativa.json'):
+    """Arquivo de estado da execucao (a carga usa ativa.json, a publicacao
+    usa publicacao.json: os dois podem rodar ao mesmo tempo)."""
+    return diretorio() / nome
 
 
 def _caminho_log(rotulo):
@@ -135,9 +137,9 @@ def ler_log(caminho, linhas=40):
         return []
 
 
-def estado():
+def estado(nome='ativa.json'):
     """Execucao disparada pelo admin: dict com pid/log/ativo, ou None"""
-    caminho = _arquivo_estado()
+    caminho = _arquivo_estado(nome)
     if not caminho.exists():
         return None
     try:

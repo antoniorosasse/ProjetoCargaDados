@@ -1,8 +1,10 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from etl.conexoes.postgres import get_postgres_connection
 from etl.conexoes.mongo import get_mongo_database
+from django.utils import timezone
 from pymongo import UpdateOne
 import logging
+import re
 import time
 import gc
 import csv
@@ -10,6 +12,63 @@ from datetime import datetime, timedelta, date, time as dtime
 from collections import Counter
 
 logger = logging.getLogger(__name__)
+
+# --------------------------------------------------------------------- #
+# --filtro: conferido antes de entrar em qualquer SQL
+# --------------------------------------------------------------------- #
+# O valor e interpolado no WHERE (COUNT e SELECT principal) e a conexao do
+# etl.conexoes.postgres tem permissao de escrita: sem esta checagem um
+# "--filtro '1=1; DROP TABLE ...'" roda no banco do cnpj.
+_OPERADORES_SQL = ('!=', '<>', '>=', '<=', 'NOT LIKE', 'ILIKE', 'LIKE', 'IN',
+                   '=', '>', '<')
+_RE_FILTRO_NUMERO = re.compile(r'^-?\d+(?:\.\d+)?$')
+_RE_FILTRO_TEXTO = re.compile(r"^'(?:[^']|'')*'$")
+
+
+def _valor_filtro_valido(valor, operador):
+    """Aceita numero, 'texto' entre aspas simples ou lista para o IN."""
+    if operador.upper() == 'IN':
+        if not (valor.startswith('(') and valor.endswith(')')):
+            return False
+        itens = [item.strip() for item in valor[1:-1].split(',')]
+        return bool(itens) and all(
+            _RE_FILTRO_NUMERO.match(item) or _RE_FILTRO_TEXTO.match(item)
+            for item in itens
+        )
+    return bool(_RE_FILTRO_NUMERO.match(valor) or _RE_FILTRO_TEXTO.match(valor))
+
+
+def validar_filtro(filtro):
+    """Confere o --filtro antes de interpolar no WHERE.
+
+    Formato: "coluna OPERADOR valor", clausulas ligadas por AND/OR.
+    Ex.: "cd_sit_cadastro != 8" ou "uf = 'PR' AND cd_sit_cadastro = 2".
+    Ponto e virgula, comentario ou funcao sao recusados.
+    """
+    if not filtro or not filtro.strip():
+        raise CommandError('--filtro vazio.')
+    for clausula in re.split(r'\s+(?:AND|OR)\s+', filtro.strip(), flags=re.IGNORECASE):
+        casou = None
+        operador = None
+        for candidato in _OPERADORES_SQL:
+            padrao = (r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*'
+                      + re.escape(candidato) + r'\s+(.+?)\s*$')
+            casou = re.match(padrao, clausula, re.IGNORECASE)
+            if casou:
+                operador = candidato
+                break
+        if not casou:
+            raise CommandError(
+                f'--filtro invalido nesta parte: {clausula!r}. Use '
+                '"coluna OPERADOR valor" (ex.: cd_sit_cadastro != 8).'
+            )
+        valor = casou.group(2).strip()
+        if not _valor_filtro_valido(valor, operador):
+            raise CommandError(
+                f'--filtro invalido: valor {valor!r}. Aceito numero, '
+                "'texto' ou lista para IN (ex.: (1, 2))."
+            )
+    return filtro
 
 
 class Command(BaseCommand):
@@ -114,7 +173,7 @@ class Command(BaseCommand):
         """Salva os registros pulados em um arquivo CSV"""
         if not registros:
             return None
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
         nome_arquivo = f'pulados_{tabela}_{timestamp}{suffix}.csv'
         with open(nome_arquivo, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['_id', 'motivo', 'data_registro']
@@ -138,11 +197,13 @@ class Command(BaseCommand):
         dump = options['dump']
         gc_coletar_a_cada = options['gc_coletar']
         filtro = options['filtro']
+        if filtro:
+            filtro = validar_filtro(filtro)
 
         inicio = time.time()
         self.stdout.write(f'🔄 Migrando {tabela} do PostgreSQL para MongoDB...')
         self.stdout.write('=' * 60)
-        self.stdout.write(f'⏱️  Início: {datetime.now().strftime("%d/%m/%Y %H:%M:%S")}')
+        self.stdout.write(f'⏱️  Início: {timezone.localtime().strftime("%d/%m/%Y %H:%M:%S")}')
 
         pg_conn = get_postgres_connection()
         pg_cur = pg_conn.cursor()
@@ -384,7 +445,7 @@ class Command(BaseCommand):
                                 registros_pulados.append({
                                     '_id': doc['_id'],
                                     'motivo': 'JA_EXISTIA_IDENTICO',
-                                    'data_registro': datetime.now().isoformat()
+                                    'data_registro': timezone.localtime().isoformat()
                                 })
 
                     if verbose:

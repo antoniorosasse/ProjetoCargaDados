@@ -37,6 +37,21 @@ try:
 except:
     pass
 
+OPERADORES_FILTRO = ('!=', '==', '>=', '<=', '>', '<')
+
+
+def _valor_numerico(valor):
+    """Devolve int ou float quando o texto e numero; None quando nao e."""
+    try:
+        return int(valor)
+    except ValueError:
+        pass
+    try:
+        return float(valor)
+    except ValueError:
+        return None
+
+
 class CNPJProcessor:
     """Processa arquivos Parquet de CNPJ com leitura em chunks e COPY (otimizado)"""
     
@@ -429,83 +444,58 @@ class CNPJProcessor:
             if df[col].dtype == 'object':
                 df[col] = df[col].where(pd.notnull(df[col]), None)
         
-        # 🔥 7. APLICAR FILTRO (OTIMIZADO - sem df.query())
+        # 7. APLICAR FILTRO
         if self.filtro:
-            try:
-                if '!=' in self.filtro:
-                    col, valor = self.filtro.split('!=')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] != valor_num]
-                        except:
-                            df = df[df[col].astype(str) != valor]
-                elif '==' in self.filtro:
-                    col, valor = self.filtro.split('==')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] == valor_num]
-                        except:
-                            df = df[df[col].astype(str) == valor]
-                elif '>=' in self.filtro:
-                    col, valor = self.filtro.split('>=')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] >= valor_num]
-                        except:
-                            pass
-                elif '<=' in self.filtro:
-                    col, valor = self.filtro.split('<=')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] <= valor_num]
-                        except:
-                            pass
-                elif '>' in self.filtro:
-                    col, valor = self.filtro.split('>')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] > valor_num]
-                        except:
-                            pass
-                elif '<' in self.filtro:
-                    col, valor = self.filtro.split('<')
-                    col = col.strip()
-                    valor = valor.strip()
-                    
-                    if col in df.columns:
-                        try:
-                            valor_num = int(valor)
-                            df = df[df[col] < valor_num]
-                        except:
-                            pass
-                else:
-                    # Fallback para query() se não reconhecer o operador
-                    df = df.query(self.filtro)
-            except Exception as e:
-                self._write(f"   ⚠️ Erro ao aplicar filtro '{self.filtro}': {e}")
-        
+            df = self._aplicar_filtro(df)
+
         return df
     
+    def _aplicar_filtro(self, df):
+        """Aplica self.filtro (ex.: "cd_sit_cadastro != 8") ao chunk.
+
+        Compara como numero quando o valor e numero (int ou float) e como
+        texto caso contrario. Antes, em >= <= > <, valor decimal caia no
+        except/pass e o filtro era descartado em silencio: a carga inteira
+        entrava e o resumo dizia sucesso.
+        """
+        operador = next((op for op in OPERADORES_FILTRO if op in self.filtro), None)
+        if operador is None:
+            # Operador desconhecido: query() do pandas como ultimo recurso
+            return df.query(self.filtro)
+
+        col, valor = (parte.strip() for parte in self.filtro.split(operador, 1))
+
+        if col not in df.columns:
+            self._write(f"   Aviso: filtro ignorado, coluna '{col}' nao existe em {self.tabela_nome}.")
+            return df
+
+        numero = _valor_numerico(valor)
+        if numero is None and operador in ('>=', '<=', '>', '<'):
+            self._write(
+                f"   Aviso: filtro ignorado, '{valor}' nao e numero "
+                f"(operador {operador}) - a carga segue SEM filtro."
+            )
+            return df
+
+        if numero is None:
+            serie = df[col].astype(str)
+            alvo = valor
+        else:
+            serie = df[col]
+            alvo = numero
+
+        if operador == '!=':
+            return df[serie != alvo]
+        if operador == '==':
+            return df[serie == alvo]
+        if operador == '>=':
+            return df[serie >= alvo]
+        if operador == '<=':
+            return df[serie <= alvo]
+        if operador == '>':
+            return df[serie > alvo]
+        return df[serie < alvo]
+
     def processar_em_chunks(self, destino='postgres'):
         """Processa o arquivo (CSV dentro de zip ou Parquet) em chunks com progresso"""
         

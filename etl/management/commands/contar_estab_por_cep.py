@@ -4,12 +4,12 @@
 O agregado resolve dois problemas da tela /proximidade/ do cnpj_interface:
 
     total de empresas no raio  - o COUNT direto no raio custa 5-15 s (bitmap
-                                 scan em 38,5 M de estabelecimentos); somando
+                                 scan em 74,4 M de estabelecimentos); somando
                                  c_ceps_estab o total sai junto com a pagina
                                  (~30-60 ms a mais)
     paginacao "Pagina X de Y"  - sem o total a tela so podia dizer "ha mais"
 
-Tabela (1,18 M linhas, ~105 MB):
+Tabela (1,29 M linhas, ~103 MB):
 
     cep         varchar(8) PRIMARY KEY  (8 digitos, sem hifen)
     n_matrizes  integer                 cd_matriz_filial = 1

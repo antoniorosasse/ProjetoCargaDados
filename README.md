@@ -340,12 +340,13 @@ Tabela agregada que dá o **total** e o **"Página X de Y"** da `/proximidade/` 
 
     python manage.py contar_estab_por_cep --criar --exportar /tmp/ceps_estab.csv
 
-Roda **depois** do `importar_cnpj` (é um `GROUP BY cep` em 38,5 M de linhas:
-~90 s de agregação + ~30 s de troca, localmente). Saída local: **1.184.921 CEPs,
-36.755.480 matrizes, 38.352.894 estabelecimentos, ~105 MB**. A troca é feita
+Roda **depois** do `importar_cnpj` (é um `GROUP BY cep` em 74,4 M de linhas:
+~90 s de agregação + ~30 s de troca em 38,5 M — a base 2026-11 tem quase o
+dobro, então espere ~2x). Saída local (2026-11): **1.285.808 CEPs, 70.900.537
+matrizes, 74.204.481 estabelecimentos, ~103 MB**. A troca é feita
 numa transação (tabela temporária → `DELETE` + `INSERT`), então a tela nunca vê a
 tabela pela metade; o `VACUUM ANALYZE` no fim devolve o espaço da recarga.
-Estabelecimento sem CEP (149.940 em 2026-11) não entra — não há chave para somar.
+Estabelecimento sem CEP (168.936 em 2026-11) não entra — não há chave para somar.
 
 **Por que existe**: `COUNT` dos estabelecimentos dentro de um raio custa 5-15 s
 (bitmap scan em 25 GB); somar o agregado no raio custa 30-60 ms. Sem a tabela a
@@ -368,22 +369,24 @@ usuário filtra por situação (`situacao=` na querystring):
 
     python manage.py contar_estab_por_cep_situacao --criar --exportar /tmp/ceps_estab_sit.csv
 
-Roda **depois** do `contar_estab_por_cep`. Saída local (2026-11): **2.061.218
-pares, 36.755.480 matrizes, 38.352.894 estabelecimentos, 183 MB**, em ~154 s
-(agregação + troca). Por situação: 1 → 109.217; 2 → 28.072.584; 3 → 245.176;
-4 → 9.925.917. A soma das situações é igual ao total de `c_ceps_estab`, e é isso
+Roda **depois** do `contar_estab_por_cep`. Saída local (2026-11): **3.162.447
+pares, 70.900.537 matrizes, 74.204.481 estabelecimentos, 253 MB**, em ~154 s
+(agregação + troca; medido em 38,5 M — a base atual tem ~2x). Por situação:
+1 → 110.204; 2 → 28.577.938; 3 → 253.290; 4 → 10.158.456; 8 → 35.104.593. A
+soma das situações é igual ao total de `c_ceps_estab`, e é isso
 que a tela usa como conferência.
 
 Não substitui `c_ceps_estab`: a tela soma `c_ceps_estab` quando não há filtro
-(1,18 M linhas) e `c_ceps_estab_sit` quando há (2,06 M linhas, 1 busca no índice
+(1,29 M linhas) e `c_ceps_estab_sit` quando há (3,16 M linhas, 1 busca no índice
 por CEP + situação).
 
-Dos 1.184.921 CEPs, **726 estão fora do padrão de 8 dígitos** em
-`c_estabelecimentos` (perda de zero à esquerda, ex.: `1007000` em vez de
-`01007000`, mais um `0` com 2.910 estabelecimentos). Eles ficam como estão de
+Dos 1.285.808 CEPs, **26.066 estão fora do padrão de 8 dígitos** em
+`c_estabelecimentos` (26.063 com 7 dígitos — perda de zero à esquerda, ex.:
+`1007000` em vez de `01007000` —, 2 com caractere não numérico e o valor `0`),
+somando 84.998 estabelecimentos. Eles ficam como estão de
 propósito: o join da busca por proximidade é `e.cep = c.cep` e `c_ceps` só tem 8
 dígitos, então normalizar aqui inflaria o total com linhas que a tela nunca
-retorna. Corrigir os 726 na origem (ETL) é uma pendência separada.
+retorna. Corrigir os 26.066 na origem (ETL) é uma pendência separada.
 
 Como o conflito é resolvido:
 - `logradouro`, `bairro`, `id_municipio`, `nome_municipio`, `uf` — `COALESCE`:
@@ -438,15 +441,15 @@ Opções:
 | Tabela | O que e | Linhas aprox. |
 |---|---|---|
 | c_cnaes | Códigos CNAE | 1.360 |
-| c_empresas | Dados cadastrais | 36.9M |
-| c_estabelecimentos | Endereços, situação, CNAE | 38.5M |
+| c_empresas | Dados cadastrais | 71.1M |
+| c_estabelecimentos | Endereços, situação, CNAE | 74.4M |
 | c_motivos | Motivos de situação cadastral | 65 |
 | c_municipios | Municípios (IBGE) | 5.570 |
 | c_naturezas | Naturezas jurídicas | 90 |
 | c_paises | Países | 260 |
 | c_qualificacoes | Qualificações de sócio | 70 |
-| c_simples | Optantes Simples/MEI | 30.3M |
-| c_socios | Sócios das empresas | 18.9M |
+| c_simples | Optantes Simples/MEI | 51.3M |
+| c_socios | Sócios das empresas | 28.7M |
 | c_ceps | Coordenada/nome por CEP (fontes tbl_cep, geocep, bq) | 1.26M |
 
 ## Controle de arquivos processados
