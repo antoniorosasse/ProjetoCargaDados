@@ -22,7 +22,7 @@
 # (default 6), ESPERA (segundos entre tentativas, default 120).
 set -uo pipefail
 
-RAIZ=/home/neto/ProjetoCargaDados
+RAIZ=/home/neto/ProjetosPython/ProjetoCargaDados
 cd "$RAIZ" || exit 1
 PY=$RAIZ/venv/bin/python
 ROTULO=${1:-2026-11}
@@ -106,7 +106,7 @@ import os
 import sys
 from datetime import datetime
 
-sys.path.insert(0, '/home/neto/ProjetoCargaDados')
+sys.path.insert(0, '/home/neto/ProjetosPython/ProjetoCargaDados')
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'carga_dados.settings')
 import django
 
