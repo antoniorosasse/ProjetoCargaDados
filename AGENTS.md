@@ -52,11 +52,18 @@ decisoes que nao se reabrem).
 - `etl/management/commands/`: `importar_cnpj`, `carregar_base_cnpj` (carga local
   em fases), `publicar_base_cnpj` (leva o lote para a VPS), `carregar_ceps`,
   `carregar_municipios`,
-  `contar_estab_por_cep`, `contar_estab_por_cep_situacao`, `carregar_pessoas_db2`,
-  `migrar_para_mongo`, `migrar_postgres_para_mongo`, `migrar_tudo_para_mongo`,
-  `testar_as400`, `testar_mongo`, `testar_postgres`.
+  `contar_estab_por_cep`, `contar_estab_por_cep_situacao`,
+  `carregar_enderecos_cnefe` (CNEFE 2022 -> c_estab_geo), `carregar_folga_ceps`
+  (c_ceps_folga), `carregar_pessoas_db2`, `migrar_para_mongo`,
+  `migrar_postgres_para_mongo`, `migrar_tudo_para_mongo`, `testar_as400`,
+  `testar_mongo`, `testar_postgres`.
 - `scripts/publica_lote.sh`: encadeia as fases `enviar -> restaurar -> indices`
   com retomada (6 tentativas por fase) e anexa o RESUMO no log da execucao.
+  **Antes do envio** roda `scripts/atualiza_enderecos.sh` (CNEFE + folga) e
+  exporta `c_estab_geo`/`c_ceps_folga`; `PULAR_ENDERECOS=1` desliga.
+- `scripts/atualiza_enderecos.sh` + `scripts/atualiza_enderecos_cnefe.py`:
+  reconstroem `c_estab_geo` e `c_ceps_folga` com 4 processos e freio de memoria
+  (SP roda sozinha).
 - `carga_dados/settings.py` **exige** `.env` completo (`SECRET_KEY`, `AS400_*`,
   `PG_*`, `MONGO_*`) e levanta `ValueError` se faltar — e proposital: todo
   comando precisa do `.env` real para subir.
@@ -84,6 +91,14 @@ decisoes que nao se reabrem).
     python manage.py carregar_ceps --fonte tbl_cep --arquivo ~/DataSetsTeste/Ceps/tbl_cep_201805_csv.csv
     python manage.py carregar_ceps --fonte geocep  --arquivo ~/DataSetsTeste/Ceps/geocep.csv
     python manage.py carregar_ceps --fonte bq      --arquivo ~/DataSetsTeste/Ceps/bq-results-*.csv
+
+    # Endereco (CNEFE 2022): c_estab_geo (coordenada por CNPJ) e c_ceps_folga
+    # (desvio endereco x centroide do CEP). Leem os 27 zips de DataSetsTeste/Ceps/cnefe.
+    # Idempotente; o publica_lote.sh roda scripts/atualiza_enderecos.sh antes do envio.
+    python manage.py carregar_enderecos_cnefe --uf SC           # 1 UF, ~7-9 min
+    python manage.py carregar_enderecos_cnefe --todas           # sequencial
+    python manage.py carregar_folga_ceps --todas                # ~15 min
+    scripts/atualiza_enderecos.sh    # as duas em sequencia, 4 processos (memoria controlada)
 
     # Municipios: cria c_municipios_geo (TOM <-> IBGE <-> UF + centroide)
     # espinha = c_municipios (todo TOM do CNPJ tem linha); centroide = c_ceps

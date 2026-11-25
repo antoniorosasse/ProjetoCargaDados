@@ -26,7 +26,7 @@ RAIZ=/home/neto/ProjetosPython/ProjetoCargaDados
 cd "$RAIZ" || exit 1
 PY=$RAIZ/venv/bin/python
 ROTULO=${1:-2026-11}
-TABELAS=${2:-c_cnaes,c_motivos,c_municipios,c_naturezas,c_paises,c_qualificacoes,c_socios,c_simples,c_empresas,c_estabelecimentos,c_ceps,c_ceps_estab,c_ceps_estab_sit,c_municipios_geo}
+TABELAS=${2:-c_cnaes,c_motivos,c_municipios,c_naturezas,c_paises,c_qualificacoes,c_socios,c_simples,c_empresas,c_estabelecimentos,c_ceps,c_ceps_estab,c_ceps_estab_sit,c_municipios_geo,c_estab_geo,c_ceps_folga}
 JOBS=${JOBS:-4}
 TENTATIVAS=${TENTATIVAS:-6}
 ESPERA=${ESPERA:-120}
@@ -216,6 +216,20 @@ registrar "==== migracao $ROTULO -> VPS ===="
 registrar "tabelas: $TABELAS"
 registrar "jobs: $JOBS | tentativas por fase: $TENTATIVAS"
 registrar "log: $LOG"
+
+# Enderecos (CNEFE) antes do envio: c_estab_geo depende da base nova e vai no
+# mesmo lote. PULAR_ENDERECOS=1 pula (ex.: reprocessar so o envio).
+if [ "${PULAR_ENDERECOS:-0}" != "1" ]; then
+    registrar "---- enderecos (CNEFE) antes do envio ----"
+    if ! scripts/atualiza_enderecos.sh 2>&1 | log_limpo; then
+        registrar "ABORTADO: enderecos falharam; nada foi enviado"
+        exit 5
+    fi
+    registrar "---- exportar c_estab_geo e c_ceps_folga ----"
+    "$PY" -u manage.py publicar_base_cnpj --fase exportar --rotulo "$ROTULO" \
+        --tabelas c_estab_geo,c_ceps_folga 2>&1 | log_limpo \
+        || { registrar "ABORTADO: exportacao dos enderecos falhou"; exit 6; }
+fi
 
 trap 'rm -f "$SINAL"' EXIT INT TERM
 touch "$SINAL"

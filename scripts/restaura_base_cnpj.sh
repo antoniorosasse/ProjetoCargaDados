@@ -199,8 +199,26 @@ aplicar_drops() {
     INDICES_ANTES=$antes
 }
 
+criar_tabelas_novas() {
+    # c_estab_geo e c_ceps_folga nascem nesta publicacao: precisam existir ANTES
+    # do gerar_schema (pg_dump --schema-only falha com "no matching tables").
+    sql "CREATE TABLE IF NOT EXISTS public.c_estab_geo (
+             cnpj_completo varchar(14) PRIMARY KEY,
+             latitude      numeric(9,6) NOT NULL,
+             longitude     numeric(9,6) NOT NULL,
+             precisao      varchar(6) NOT NULL,
+             atualizado_em timestamp NOT NULL DEFAULT now())" >>"$LOG" 2>&1 \
+        || emit_aviso "DDL de c_estab_geo falhou (ver $LOG)"
+    sql "CREATE TABLE IF NOT EXISTS public.c_ceps_folga (
+             cep           varchar(8) PRIMARY KEY,
+             folga_km      numeric(6,3) NOT NULL,
+             atualizado_em timestamp NOT NULL DEFAULT now())" >>"$LOG" 2>&1 \
+        || emit_aviso "DDL de c_ceps_folga falhou (ver $LOG)"
+}
+
 fase_ddl() {
     local t ini
+    criar_tabelas_novas
     for t in "${TAB_ARR[@]}"; do
         emit_inicio ddl "$t" "salvando schema (post-data)"
         ini=$(agora)

@@ -58,8 +58,12 @@ class Command(BaseCommand):
     # Derivadas locais: acompanham a base para o site nao exibir contagem velha
     # (c_ceps = nome/coordenada do CEP, c_municipios_geo = TOM/IBGE/UF,
     # c_ceps_estab e c_ceps_estab_sit = total por CEP e a paginacao)
+    # c_estab_geo (coordenada do endereco, CNEFE) e c_ceps_folga (desvio do
+    # endereco x centroide do CEP, usada pela ordem=endereco da /proximidade/)
+    # acompanham a base: sao reconstruidas por scripts/atualiza_enderecos.sh,
+    # que o publica_lote.sh roda antes do envio.
     TABELAS_DERIVADAS = ['c_ceps', 'c_ceps_estab', 'c_ceps_estab_sit',
-                         'c_municipios_geo']
+                         'c_municipios_geo', 'c_estab_geo', 'c_ceps_folga']
 
     carga = None
     avisos = []
