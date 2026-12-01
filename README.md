@@ -6,6 +6,14 @@ em chunks e carrega no PostgreSQL e/ou MongoDB.
 Este repositório **não inclui os dados**. Ele é a ferramenta que popula
 o banco `bancocnpj` consumido pelo [cnpj_interface](https://github.com/antoniorosasse/cnpj_interface).
 
+> **Rotina mensal completa:** carga da RFB, CEPs, municípios, CNEFE, publicação
+> na VPS, índice do mapa e limpeza de cache estão documentados em
+> [`../Projetos/docs/ROTINA_MENSAL_CARGAS.md`](../Projetos/docs/ROTINA_MENSAL_CARGAS.md).
+>
+> As páginas do admin para executar a carga e publicar ficam em
+> `http://127.0.0.1:8003/admin/etl/carga/executar/` e
+> `http://127.0.0.1:8003/admin/etl/carga/estatisticas/`.
+
 ## Índice
 
 - [Stack](#stack)
