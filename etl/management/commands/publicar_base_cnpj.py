@@ -63,7 +63,8 @@ class Command(BaseCommand):
     # acompanham a base: sao reconstruidas por scripts/atualiza_enderecos.sh,
     # que o publica_lote.sh roda antes do envio.
     TABELAS_DERIVADAS = ['c_ceps', 'c_ceps_estab', 'c_ceps_estab_sit',
-                         'c_municipios_geo', 'c_estab_geo', 'c_ceps_folga']
+                         'c_municipios_geo', 'c_estab_geo', 'c_ceps_folga',
+                         'c_mapa_cnae', 'c_mapa_pontos_cnae']
 
     carga = None
     avisos = []

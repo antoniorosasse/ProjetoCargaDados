@@ -214,6 +214,37 @@ criar_tabelas_novas() {
              folga_km      numeric(6,3) NOT NULL,
              atualizado_em timestamp NOT NULL DEFAULT now())" >>"$LOG" 2>&1 \
         || emit_aviso "DDL de c_ceps_folga falhou (ver $LOG)"
+    sql "CREATE TABLE IF NOT EXISTS public.c_mapa_cnae (
+             uf                  char(2)  NOT NULL,
+             cel_lat             integer  NOT NULL,
+             cel_lon             integer  NOT NULL,
+             cnae_subclasse      integer  NOT NULL,
+             cd_sit_cadastro     smallint NOT NULL,
+             cd_matriz_filial    smallint NOT NULL,
+             n_estabelecimentos  bigint   NOT NULL)" >>"$LOG" 2>&1 \
+        || emit_aviso "DDL de c_mapa_cnae falhou (ver $LOG)"
+    sql "CREATE TABLE IF NOT EXISTS public.c_mapa_pontos_cnae (
+             cnpj_completo    char(14)      NOT NULL,
+             uf               char(2)       NOT NULL,
+             cnae_subclasse   integer       NOT NULL,
+             cd_sit_cadastro  smallint      NOT NULL,
+             cd_matriz_filial smallint      NOT NULL,
+             latitude         numeric(9,6)  NOT NULL,
+             longitude        numeric(9,6)  NOT NULL)" >>"$LOG" 2>&1 \
+        || emit_aviso "DDL de c_mapa_pontos_cnae falhou (ver $LOG)"
+    # Indices criados ANTES do schema dump: a fase indices os recria no restore.
+    sql "CREATE UNIQUE INDEX IF NOT EXISTS idx_mapa_cnae_uk ON public.c_mapa_cnae
+            (uf, cel_lat, cel_lon, cnae_subclasse, cd_sit_cadastro, cd_matriz_filial)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_cnae_geo ON public.c_mapa_cnae
+            (uf, cel_lat, cel_lon)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_cnae_cnae ON public.c_mapa_cnae
+            (cnae_subclasse, uf)" >>"$LOG" 2>&1 || true
+    sql "CREATE UNIQUE INDEX IF NOT EXISTS idx_mapa_pontos_cnpj ON public.c_mapa_pontos_cnae
+            (cnpj_completo)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_pontos_cnae_geo ON public.c_mapa_pontos_cnae
+            (cnae_subclasse, latitude, longitude)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_pontos_uf_geo ON public.c_mapa_pontos_cnae
+            (uf, latitude, longitude)" >>"$LOG" 2>&1 || true
 }
 
 fase_ddl() {
