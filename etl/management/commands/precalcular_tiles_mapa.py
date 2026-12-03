@@ -95,9 +95,6 @@ class Command(BaseCommand):
             self.stdout.write(f'  z{z}: {n:,} tiles ({time.time() - ini:.1f}s)'
                               .replace(',', '.'))
             sys.stdout.flush()
-        self.stdout.write('Criando chave primaria...')
-        cur.execute(f'ALTER TABLE {BUILD} ADD PRIMARY KEY (z, x, y, matrizes)')
-        conn.commit()
         cur.execute(f'DROP TABLE IF EXISTS {TABELA}')
         cur.execute(f'ALTER TABLE {BUILD} RENAME TO {TABELA}')
         conn.commit()
