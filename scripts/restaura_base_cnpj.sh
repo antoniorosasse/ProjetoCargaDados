@@ -223,6 +223,16 @@ criar_tabelas_novas() {
              cd_matriz_filial    smallint NOT NULL,
              n_estabelecimentos  bigint   NOT NULL)" >>"$LOG" 2>&1 \
         || emit_aviso "DDL de c_mapa_cnae falhou (ver $LOG)"
+    sql "CREATE TABLE IF NOT EXISTS public.c_mapa_tiles (
+             z               smallint NOT NULL,
+             x               integer  NOT NULL,
+             y               integer  NOT NULL,
+             matrizes        smallint NOT NULL,
+             grao            numeric(8,4) NOT NULL,
+             celulas         jsonb NOT NULL,
+             total_empresas  bigint NOT NULL,
+             PRIMARY KEY (z, x, y, matrizes))" >>"$LOG" 2>&1 \
+        || emit_aviso "DDL de c_mapa_tiles falhou (ver $LOG)"
     sql "CREATE TABLE IF NOT EXISTS public.c_mapa_pontos_cnae (
              cnpj_completo    char(14)      NOT NULL,
              uf               char(2)       NOT NULL,

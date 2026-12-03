@@ -26,7 +26,7 @@ RAIZ=/home/neto/ProjetosPython/ProjetoCargaDados
 cd "$RAIZ" || exit 1
 PY=$RAIZ/venv/bin/python
 ROTULO=${1:-2026-11}
-TABELAS=${2:-c_cnaes,c_motivos,c_municipios,c_naturezas,c_paises,c_qualificacoes,c_socios,c_simples,c_empresas,c_estabelecimentos,c_ceps,c_ceps_estab,c_ceps_estab_sit,c_municipios_geo,c_estab_geo,c_ceps_folga,c_mapa_cnae,c_mapa_pontos_cnae}
+TABELAS=${2:-c_cnaes,c_motivos,c_municipios,c_naturezas,c_paises,c_qualificacoes,c_socios,c_simples,c_empresas,c_estabelecimentos,c_ceps,c_ceps_estab,c_ceps_estab_sit,c_municipios_geo,c_estab_geo,c_ceps_folga,c_mapa_cnae,c_mapa_pontos_cnae,c_mapa_tiles}
 JOBS=${JOBS:-4}
 TENTATIVAS=${TENTATIVAS:-6}
 ESPERA=${ESPERA:-120}
