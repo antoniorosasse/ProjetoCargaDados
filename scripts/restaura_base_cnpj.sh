@@ -240,7 +240,20 @@ criar_tabelas_novas() {
              cd_sit_cadastro  smallint      NOT NULL,
              cd_matriz_filial smallint      NOT NULL,
              latitude         numeric(9,6)  NOT NULL,
-             longitude        numeric(9,6)  NOT NULL)" >>"$LOG" 2>&1 \
+             longitude        numeric(9,6)  NOT NULL,
+             municipio        integer,
+             nat_juridica     integer,
+             op_simples       char(1),
+             op_mei           char(1),
+             porte_empresa    smallint,
+             capital_social   double precision,
+             dt_ini           date,
+             tem_telefone     boolean NOT NULL DEFAULT false,
+             tem_email        boolean NOT NULL DEFAULT false,
+             tem_socio_pj     boolean NOT NULL DEFAULT false,
+             qtd_socios       integer NOT NULL DEFAULT 0,
+             tem_sit_esp      boolean NOT NULL DEFAULT false,
+             qtd_filiais      integer NOT NULL DEFAULT 0)" >>"$LOG" 2>&1 \
         || emit_aviso "DDL de c_mapa_pontos_cnae falhou (ver $LOG)"
     # Indices criados ANTES do schema dump: a fase indices os recria no restore.
     sql "CREATE UNIQUE INDEX IF NOT EXISTS idx_mapa_cnae_uk ON public.c_mapa_cnae
@@ -255,6 +268,10 @@ criar_tabelas_novas() {
             (cnae_subclasse, latitude, longitude)" >>"$LOG" 2>&1 || true
     sql "CREATE INDEX IF NOT EXISTS idx_mapa_pontos_uf_geo ON public.c_mapa_pontos_cnae
             (uf, latitude, longitude)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_pontos_cidade_geo ON public.c_mapa_pontos_cnae
+            (municipio, latitude, longitude)" >>"$LOG" 2>&1 || true
+    sql "CREATE INDEX IF NOT EXISTS idx_mapa_pontos_filtros ON public.c_mapa_pontos_cnae
+            (municipio, cnae_subclasse, cd_sit_cadastro, op_simples, op_mei)" >>"$LOG" 2>&1 || true
 }
 
 fase_ddl() {

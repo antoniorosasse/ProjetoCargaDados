@@ -33,7 +33,20 @@ CREATE TABLE IF NOT EXISTS {tabela} (
     cd_sit_cadastro  smallint      NOT NULL,
     cd_matriz_filial smallint      NOT NULL,
     latitude         numeric(9,6)  NOT NULL,
-    longitude        numeric(9,6)  NOT NULL
+    longitude        numeric(9,6)  NOT NULL,
+    municipio        integer,
+    nat_juridica     integer,
+    op_simples       char(1),
+    op_mei           char(1),
+    porte_empresa    smallint,
+    capital_social   double precision,
+    dt_ini           date,
+    tem_telefone     boolean NOT NULL DEFAULT false,
+    tem_email        boolean NOT NULL DEFAULT false,
+    tem_socio_pj     boolean NOT NULL DEFAULT false,
+    qtd_socios       integer NOT NULL DEFAULT 0,
+    tem_sit_esp      boolean NOT NULL DEFAULT false,
+    qtd_filiais      integer NOT NULL DEFAULT 0
 )
 """
 
@@ -45,14 +58,30 @@ CREATE TABLE {build} (
     cd_sit_cadastro  smallint      NOT NULL,
     cd_matriz_filial smallint      NOT NULL,
     latitude         numeric(9,6)  NOT NULL,
-    longitude        numeric(9,6)  NOT NULL
+    longitude        numeric(9,6)  NOT NULL,
+    municipio        integer,
+    nat_juridica     integer,
+    op_simples       char(1),
+    op_mei           char(1),
+    porte_empresa    smallint,
+    capital_social   double precision,
+    dt_ini           date,
+    tem_telefone     boolean NOT NULL DEFAULT false,
+    tem_email        boolean NOT NULL DEFAULT false,
+    tem_socio_pj     boolean NOT NULL DEFAULT false,
+    qtd_socios       integer NOT NULL DEFAULT 0,
+    tem_sit_esp      boolean NOT NULL DEFAULT false,
+    qtd_filiais      integer NOT NULL DEFAULT 0
 )
 """
 
 SQL_UF = """
 INSERT INTO {tabela} (
     cnpj_completo, uf, cnae_subclasse, cd_sit_cadastro,
-    cd_matriz_filial, latitude, longitude
+    cd_matriz_filial, latitude, longitude,
+    municipio, nat_juridica, op_simples, op_mei, porte_empresa,
+    capital_social, dt_ini, tem_telefone, tem_email,
+    tem_socio_pj, qtd_socios, tem_sit_esp, qtd_filiais
 )
 SELECT e.cnpj_basico || e.cnpj_ordem || e.cnpj_dv,
        e.uf,
@@ -64,8 +93,25 @@ SELECT e.cnpj_basico || e.cnpj_ordem || e.cnpj_dv,
             THEN g.latitude ELSE c.latitude END,
        CASE WHEN g.latitude IS NOT NULL
              AND coalesce(f.folga_km, 0) <= 1
-            THEN g.longitude ELSE c.longitude END
+            THEN g.longitude ELSE c.longitude END,
+       e.municipio,
+       emp.nat_juridica,
+       s.op_simples,
+       s.op_mei,
+       emp.porte_empresa::smallint,
+       COALESCE(emp.capital_social, 0),
+       e.dt_ini,
+       (coalesce(e.ddd_1, '') <> '' AND coalesce(e.tel_1, '') <> ''),
+       (coalesce(e.email, '') <> ''),
+       coalesce(soc.tem_socio_pj, false),
+       coalesce(soc.qtd_socios, 0),
+       (coalesce(btrim(e.sit_esp), '') <> ''),
+       greatest(coalesce(fil.qtd_estab, 1) - 1, 0)
   FROM c_estabelecimentos e
+  JOIN c_empresas emp ON emp.cnpj_basico = e.cnpj_basico
+  LEFT JOIN c_simples s ON s.cnpj_basico = e.cnpj_basico
+  LEFT JOIN tmp_socios_resumo soc ON soc.cnpj_basico = e.cnpj_basico
+  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico
   LEFT JOIN c_estab_geo g
          ON g.cnpj_completo = e.cnpj_basico || e.cnpj_ordem || e.cnpj_dv
   LEFT JOIN c_ceps c ON c.cep = e.cep
@@ -79,12 +125,53 @@ SELECT e.cnpj_basico || e.cnpj_ordem || e.cnpj_dv,
             THEN g.longitude ELSE c.longitude END IS NOT NULL
 """
 
+SQL_UF_TODAS = SQL_UF.replace("WHERE e.uf = %(uf)s", "WHERE true")
+
+SQL_COPIAR = """
+INSERT INTO {tabela} (
+    cnpj_completo, uf, cnae_subclasse, cd_sit_cadastro,
+    cd_matriz_filial, latitude, longitude,
+    municipio, nat_juridica, op_simples, op_mei, porte_empresa,
+    capital_social, dt_ini, tem_telefone, tem_email,
+    tem_socio_pj, qtd_socios, tem_sit_esp, qtd_filiais
+)
+SELECT p.cnpj_completo, p.uf, p.cnae_subclasse, p.cd_sit_cadastro,
+       p.cd_matriz_filial, p.latitude, p.longitude,
+       e.municipio,
+       emp.nat_juridica,
+       s.op_simples,
+       s.op_mei,
+       emp.porte_empresa::smallint,
+       COALESCE(emp.capital_social, 0),
+       e.dt_ini,
+       (coalesce(e.ddd_1, '') <> '' AND coalesce(e.tel_1, '') <> ''),
+       (coalesce(e.email, '') <> ''),
+       coalesce(soc.tem_socio_pj, false),
+       coalesce(soc.qtd_socios, 0),
+       (coalesce(btrim(e.sit_esp), '') <> ''),
+       greatest(coalesce(fil.qtd_estab, 1) - 1, 0)
+  FROM c_mapa_pontos_cnae p
+  JOIN c_estabelecimentos e
+    ON e.cnpj_basico = substr(p.cnpj_completo, 1, 8)
+   AND e.cnpj_ordem = substr(p.cnpj_completo, 9, 4)
+   AND e.cnpj_dv = substr(p.cnpj_completo, 13, 2)
+  JOIN c_empresas emp ON emp.cnpj_basico = e.cnpj_basico
+  LEFT JOIN c_simples s ON s.cnpj_basico = e.cnpj_basico
+  LEFT JOIN tmp_socios_resumo soc ON soc.cnpj_basico = e.cnpj_basico
+  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico
+"""
+
 SQL_INDICES = [
     'CREATE UNIQUE INDEX {prefixo}_cnpj ON {tabela} (cnpj_completo)',
     'CREATE INDEX {prefixo}_cnae_geo ON {tabela} '
     '(cnae_subclasse, latitude, longitude)',
     'CREATE INDEX {prefixo}_uf_geo ON {tabela} (uf, latitude, longitude)',
+    'CREATE INDEX {prefixo}_cidade_geo ON {tabela} '
+    '(municipio, latitude, longitude)',
+    'CREATE INDEX {prefixo}_filtros ON {tabela} '
+    '(municipio, cnae_subclasse, cd_sit_cadastro, op_simples, op_mei)',
 ]
+
 
 
 class Command(BaseCommand):
@@ -161,16 +248,62 @@ class Command(BaseCommand):
                     alvo = BUILD
                     self.stdout.write(f'Staging em {alvo}.')
 
-                for uf in ufs:
+                cur.execute('DROP TABLE IF EXISTS tmp_socios_resumo')
+                cur.execute('DROP TABLE IF EXISTS tmp_filiais_resumo')
+                self.stdout.write('Agregando socios e filiais por CNPJ...')
+                ini_ag = time.time()
+                cur.execute('''
+                    CREATE TEMP TABLE tmp_socios_resumo AS
+                    SELECT cnpj_basico,
+                           count(*)::integer AS qtd_socios,
+                           bool_or(id_tipo_socio = 1) AS tem_socio_pj
+                      FROM c_socios GROUP BY cnpj_basico
+                ''')
+                cur.execute('''
+                    CREATE TEMP TABLE tmp_filiais_resumo AS
+                    SELECT cnpj_basico, count(*)::integer AS qtd_estab
+                      FROM c_estabelecimentos GROUP BY cnpj_basico
+                ''')
+                cur.execute('CREATE INDEX ON tmp_socios_resumo (cnpj_basico)')
+                cur.execute('CREATE INDEX ON tmp_filiais_resumo (cnpj_basico)')
+                cur.execute('ANALYZE tmp_socios_resumo')
+                cur.execute('ANALYZE tmp_filiais_resumo')
+                conn.commit()
+                self.stdout.write(f'  agregacoes em {time.time() - ini_ag:.1f}s.')
+
+                if options['incremental'] and not options.get('uf'):
+                    raise CommandError('--incremental exige --uf')
+                if options.get('uf'):
+                    for uf in ufs:
+                        ini = time.time()
+                        cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
+                        conn.commit()
+                        cur.execute(SQL_UF.format(tabela=alvo), {'uf': uf})
+                        conn.commit()
+                        cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
+                        n = int(cur.fetchone()[0])
+                        self.stdout.write(
+                            f'  {uf}: {n:,} pontos ({time.time() - ini:.1f}s)'
+                            .replace(',', '.'))
+                        sys.stdout.flush()
+                else:
+                    # Base antiga ja tem cnpj/coordenada/CNAE: copia e so
+                    # acrescenta os campos novos. Muito mais barato que
+                    # reprocessar c_estab_geo/c_ceps de 74 M linhas.
+                    cur.execute("SELECT to_regclass('public.c_mapa_pontos_cnae')")
+                    old_table = cur.fetchone()[0]
                     ini = time.time()
-                    cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
+                    if old_table:
+                        self.stdout.write('Copiando pontos existentes...')
+                        cur.execute(SQL_COPIAR.format(tabela=alvo))
+                    else:
+                        self.stdout.write('Base antiga ausente; varrendo UFs...')
+                        cur.execute(SQL_UF_TODAS.format(tabela=alvo))
                     conn.commit()
-                    cur.execute(SQL_UF.format(tabela=alvo), {'uf': uf})
-                    conn.commit()
-                    cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
+                    cur.execute(f'SELECT count(*) FROM {alvo}')
                     n = int(cur.fetchone()[0])
                     self.stdout.write(
-                        f'  {uf}: {n:,} pontos ({time.time() - ini:.1f}s)'
+                        f'  pontos: {n:,} ({time.time() - ini:.1f}s)'
                         .replace(',', '.'))
                     sys.stdout.flush()
 
