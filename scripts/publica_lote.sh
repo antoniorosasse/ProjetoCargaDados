@@ -260,6 +260,18 @@ if ! roda_fase indices --confirmar PUBLICAR; then
     exit 4
 fi
 
+# Depois que a base nova esta publicada e o site religado, remove os caches
+# de mapa do mes anterior. Falha aqui nao invalida a carga: o TTL de 60 dias
+# ainda limpa naturalmente.
+registrar "---- limpeza dos caches antigos do mapa na VPS ----"
+if ssh -o BatchMode=yes -o ConnectTimeout=20 "$SSH_ALVO" \
+        'cd ~/cnpj_interface && ./venv/bin/python manage.py limpar_cache_mapa' \
+        2>&1 | log_limpo; then
+    registrar "limpeza de cache do mapa concluida"
+else
+    registrar "AVISO: limpeza de cache do mapa falhou (base publicada; TTL cobre)"
+fi
+
 rm -f "$SINAL"
 kill "$VIGIA" 2>/dev/null
 wait "$VIGIA" 2>/dev/null
