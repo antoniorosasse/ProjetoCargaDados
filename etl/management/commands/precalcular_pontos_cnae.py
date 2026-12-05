@@ -168,6 +168,13 @@ SQL_LOTE = SQL_COPIAR.replace(
 )
 
 
+SQL_RESTANTE = SQL_COPIAR.replace(
+    "  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico\n",
+    "  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico\n"
+    " WHERE p.uf = ANY(%(ufs)s)\n",
+)
+
+
 SQL_INDICES = [
     'CREATE UNIQUE INDEX {prefixo}_cnpj ON {tabela} (cnpj_completo)',
     'CREATE INDEX {prefixo}_cnae_geo ON {tabela} '
@@ -225,8 +232,17 @@ class Command(BaseCommand):
 
     def _criar_indices(self, cur, tabela):
         prefixo = 'idx_mapa_pontos_stg_' + str(int(time.time()))
+        self.prefixo_indices = prefixo
         for sql in SQL_INDICES:
             cur.execute(sql.format(prefixo=prefixo, tabela=tabela))
+
+    def _renomear_indices(self, cur):
+        prefixo = getattr(self, 'prefixo_indices', None)
+        if not prefixo:
+            return
+        for sufixo in ('cnpj', 'cnae_geo', 'uf_geo', 'cidade_geo', 'filtros'):
+            cur.execute(f'ALTER INDEX IF EXISTS {prefixo}_{sufixo} '
+                        f'RENAME TO idx_mapa_pontos_{sufixo}')
 
     def handle(self, *args, **options):
         conn = get_postgres_connection()
@@ -301,25 +317,45 @@ class Command(BaseCommand):
                     old_table = cur.fetchone()[0]
                     ini = time.time()
                     if old_table:
-                        # Lotes por UF: commit por lote e retomada simples.
                         cur.execute('CREATE INDEX IF NOT EXISTS '
                                     'idx_mapa_pontos_uf_aux '
                                     'ON c_mapa_pontos_cnae (uf)')
                         conn.commit()
-                        total_lote = 0
-                        for uf in ufs:
-                            inicio_uf = time.time()
-                            cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
-                            cur.execute(SQL_LOTE.format(tabela=alvo), {'uf': uf})
-                            conn.commit()
-                            cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
-                            n_uf = int(cur.fetchone()[0])
-                            total_lote += n_uf
+                        if options.get('retomar'):
+                            # Retomada: staging ja tem UFs prontas; carrega
+                            # todas as restantes em UMA varredura (hash joins),
+                            # em vez de repetir as dimensoes UF por UF.
+                            cur.execute(f'SELECT DISTINCT uf FROM {alvo}')
+                            prontas = {r[0] for r in cur.fetchall()}
+                            faltam = [u for u in ufs if u not in prontas]
                             self.stdout.write(
-                                f'  {uf}: {n_uf:,} pontos '
-                                f'({time.time() - inicio_uf:.1f}s)'.replace(',', '.'))
-                            sys.stdout.flush()
-                        n = total_lote
+                                f'Retomando: {len(prontas)} UF(s) prontas; '
+                                f'{len(faltam)} restante(s).')
+                            if faltam:
+                                cur.execute("SET LOCAL enable_nestloop=off")
+                                cur.execute("SET LOCAL work_mem='512MB'")
+                                ini_rest = time.time()
+                                cur.execute(SQL_RESTANTE.format(tabela=alvo),
+                                            {'ufs': faltam})
+                                conn.commit()
+                                self.stdout.write(
+                                    f'  restantes inseridas em {time.time() - ini_rest:.1f}s')
+                            n = 0
+                        else:
+                            total_lote = 0
+                            for uf in ufs:
+                                inicio_uf = time.time()
+                                cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
+                                cur.execute(SQL_LOTE.format(tabela=alvo), {'uf': uf})
+                                conn.commit()
+                                cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
+                                n_uf = int(cur.fetchone()[0])
+                                total_lote += n_uf
+                                self.stdout.write(
+                                    f'  {uf}: {n_uf:,} pontos '
+                                    f'({time.time() - inicio_uf:.1f}s)'.replace(',', '.'))
+                                sys.stdout.flush()
+                            n = total_lote
                     else:
                         self.stdout.write('Base antiga ausente; varrendo UFs...')
                         cur.execute(SQL_UF_TODAS.format(tabela=alvo))
@@ -334,6 +370,7 @@ class Command(BaseCommand):
                 ini = time.time()
                 self.stdout.write('Criando indices...')
                 self._criar_indices(cur, alvo)
+                self._renomear_indices(cur)
                 conn.commit()
                 cur.execute(f'ANALYZE {alvo}')
                 conn.commit()
