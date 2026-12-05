@@ -161,6 +161,13 @@ SELECT p.cnpj_completo, p.uf, p.cnae_subclasse, p.cd_sit_cadastro,
   LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico
 """
 
+SQL_LOTE = SQL_COPIAR.replace(
+    "  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico\n",
+    "  LEFT JOIN tmp_filiais_resumo fil ON fil.cnpj_basico = e.cnpj_basico\n"
+    " WHERE p.uf = %(uf)s\n",
+)
+
+
 SQL_INDICES = [
     'CREATE UNIQUE INDEX {prefixo}_cnpj ON {tabela} (cnpj_completo)',
     'CREATE INDEX {prefixo}_cnae_geo ON {tabela} '
@@ -294,14 +301,31 @@ class Command(BaseCommand):
                     old_table = cur.fetchone()[0]
                     ini = time.time()
                     if old_table:
-                        self.stdout.write('Copiando pontos existentes...')
-                        cur.execute(SQL_COPIAR.format(tabela=alvo))
+                        # Lotes por UF: commit por lote e retomada simples.
+                        cur.execute('CREATE INDEX IF NOT EXISTS '
+                                    'idx_mapa_pontos_uf_aux '
+                                    'ON c_mapa_pontos_cnae (uf)')
+                        conn.commit()
+                        total_lote = 0
+                        for uf in ufs:
+                            inicio_uf = time.time()
+                            cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
+                            cur.execute(SQL_LOTE.format(tabela=alvo), {'uf': uf})
+                            conn.commit()
+                            cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
+                            n_uf = int(cur.fetchone()[0])
+                            total_lote += n_uf
+                            self.stdout.write(
+                                f'  {uf}: {n_uf:,} pontos '
+                                f'({time.time() - inicio_uf:.1f}s)'.replace(',', '.'))
+                            sys.stdout.flush()
+                        n = total_lote
                     else:
                         self.stdout.write('Base antiga ausente; varrendo UFs...')
                         cur.execute(SQL_UF_TODAS.format(tabela=alvo))
-                    conn.commit()
-                    cur.execute(f'SELECT count(*) FROM {alvo}')
-                    n = int(cur.fetchone()[0])
+                        conn.commit()
+                        cur.execute(f'SELECT count(*) FROM {alvo}')
+                        n = int(cur.fetchone()[0])
                     self.stdout.write(
                         f'  pontos: {n:,} ({time.time() - ini:.1f}s)'
                         .replace(',', '.'))
