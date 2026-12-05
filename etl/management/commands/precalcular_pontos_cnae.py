@@ -342,20 +342,21 @@ class Command(BaseCommand):
                                     f'  restantes inseridas em {time.time() - ini_rest:.1f}s')
                             n = 0
                         else:
-                            total_lote = 0
-                            for uf in ufs:
-                                inicio_uf = time.time()
-                                cur.execute(f'DELETE FROM {alvo} WHERE uf=%s', [uf])
-                                cur.execute(SQL_LOTE.format(tabela=alvo), {'uf': uf})
-                                conn.commit()
-                                cur.execute(f'SELECT count(*) FROM {alvo} WHERE uf=%s', [uf])
-                                n_uf = int(cur.fetchone()[0])
-                                total_lote += n_uf
-                                self.stdout.write(
-                                    f'  {uf}: {n_uf:,} pontos '
-                                    f'({time.time() - inicio_uf:.1f}s)'.replace(',', '.'))
-                                sys.stdout.flush()
-                            n = total_lote
+                            # Carga completa nova: uma varredura unica com
+                            # hash joins. A versao UF-a-UF foi medida e ficou
+                            # cerca de 3x mais lenta no total.
+                            self.stdout.write('Carga completa em varredura unica...')
+                            cur.execute("SET LOCAL enable_nestloop=off")
+                            cur.execute("SET LOCAL work_mem='512MB'")
+                            ini_full = time.time()
+                            cur.execute(SQL_COPIAR.format(tabela=alvo))
+                            conn.commit()
+                            cur.execute(f'SELECT count(*) FROM {alvo}')
+                            n = int(cur.fetchone()[0])
+                            self.stdout.write(
+                                f'  total: {n:,} pontos '
+                                f'({time.time() - ini_full:.1f}s)'.replace(',', '.'))
+                            sys.stdout.flush()
                     else:
                         self.stdout.write('Base antiga ausente; varrendo UFs...')
                         cur.execute(SQL_UF_TODAS.format(tabela=alvo))
