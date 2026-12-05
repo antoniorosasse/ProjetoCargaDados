@@ -255,6 +255,23 @@ criar_tabelas_novas() {
              tem_sit_esp      boolean NOT NULL DEFAULT false,
              qtd_filiais      integer NOT NULL DEFAULT 0)" >>"$LOG" 2>&1 \
         || emit_aviso "DDL de c_mapa_pontos_cnae falhou (ver $LOG)"
+    # Tabela ja existente em producao pode estar no schema antigo: completa
+    # as colunas antes do COPY data-only (publicacao de 05/12/2026).
+    sql "ALTER TABLE public.c_mapa_pontos_cnae
+             ADD COLUMN IF NOT EXISTS municipio        integer,
+             ADD COLUMN IF NOT EXISTS nat_juridica     integer,
+             ADD COLUMN IF NOT EXISTS op_simples       char(1),
+             ADD COLUMN IF NOT EXISTS op_mei           char(1),
+             ADD COLUMN IF NOT EXISTS porte_empresa    smallint,
+             ADD COLUMN IF NOT EXISTS capital_social   double precision,
+             ADD COLUMN IF NOT EXISTS dt_ini           date,
+             ADD COLUMN IF NOT EXISTS tem_telefone     boolean NOT NULL DEFAULT false,
+             ADD COLUMN IF NOT EXISTS tem_email        boolean NOT NULL DEFAULT false,
+             ADD COLUMN IF NOT EXISTS tem_socio_pj     boolean NOT NULL DEFAULT false,
+             ADD COLUMN IF NOT EXISTS qtd_socios       integer NOT NULL DEFAULT 0,
+             ADD COLUMN IF NOT EXISTS tem_sit_esp      boolean NOT NULL DEFAULT false,
+             ADD COLUMN IF NOT EXISTS qtd_filiais      integer NOT NULL DEFAULT 0" >>"$LOG" 2>&1 \
+        || emit_aviso "Migracao de colunas de c_mapa_pontos_cnae falhou (ver $LOG)"
     # Indices criados ANTES do schema dump: a fase indices os recria no restore.
     sql "CREATE UNIQUE INDEX IF NOT EXISTS idx_mapa_cnae_uk ON public.c_mapa_cnae
             (uf, cel_lat, cel_lon, cnae_subclasse, cd_sit_cadastro, cd_matriz_filial)" >>"$LOG" 2>&1 || true
