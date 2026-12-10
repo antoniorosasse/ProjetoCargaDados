@@ -78,14 +78,41 @@ ABREVIACOES = {
     'CAP': 'CAPITAO', 'MAJ': 'MAJOR', 'MIN': 'MINISTRO', 'DEL': 'DELEGADO',
     'DEP': 'DEPUTADO', 'SEN': 'SENADOR', 'VER': 'VEREADOR', 'MSGR': 'MONSENHOR',
     'MONS': 'MONSENHOR',
+    # 10/12/2026: variantes vistas nos nao-casados (analise em SC).
+    'GERAL': 'GENERAL', 'CONS': 'CONSELHEIRO', 'ALM': 'ALMIRANTE',
+    'VIS': 'VISCONDE', 'MARQ': 'MARQUES',
 }
 TITULOS = {
     'DOUTOR', 'DOUTORA', 'PROFESSOR', 'PROFESSORA', 'ENGENHEIRO', 'ENGENHEIRA',
     'CORONEL', 'PREFEITO', 'MARECHAL', 'GENERAL', 'TENENTE', 'CAPITAO', 'MAJOR',
     'MINISTRO', 'DELEGADO', 'DEPUTADO', 'SENADOR', 'VEREADOR', 'PADRE', 'FREI',
     'BISPO', 'MONSENHOR', 'IRMA', 'IRMAO', 'DOM', 'DONA',
+    # 10/12/2026: cargos/titulos que a RFB traz e o CNEFE nao (analise dos
+    # nao-casados em SC). Sao removidos dos DOIS lados, entao o casamento
+    # continua simetrico: 'ALMIRANTE TAMANDARE' == 'TAMANDARE'.
+    'PRESIDENTE', 'GOVERNADOR', 'ALMIRANTE', 'DUQUE', 'BARAO',
+    'EXPEDICIONARIO', 'MADRE', 'DESEMBARGADOR', 'PAPA', 'SENHORA',
+    'JORNALISTA', 'CONSELHEIRO', 'PRINCESA', 'CONSUL', 'VISCONDE',
+    'MARQUES', 'CONDE', 'IMPERADOR', 'PRINCIPE',
 }
 SEM_NUMERO = {'', 'SN', 'S N', 'S/N', '0', '00', '000'}
+
+# Numeros em palavra/romano que as duas bases grafam de formas diferentes
+# ('7 DE SETEMBRO' x 'SETE DE SETEMBRO', 'XV' x '15'). Viram digito nos DOIS
+# lados, entao o casamento nao perde.
+NUMEROS = {
+    'UM': '1', 'DOIS': '2', 'TRES': '3', 'QUATRO': '4', 'CINCO': '5',
+    'SEIS': '6', 'SETE': '7', 'OITO': '8', 'NOVE': '9', 'DEZ': '10',
+    'ONZE': '11', 'DOZE': '12', 'TREZE': '13', 'QUATORZE': '14',
+    'CATORZE': '14', 'QUINZE': '15', 'DEZESSEIS': '16', 'DEZESSETE': '17',
+    'DEZOITO': '18', 'DEZENOVE': '19', 'VINTE': '20',
+}
+ROMANOS = {
+    'I': '1', 'II': '2', 'III': '3', 'IV': '4', 'V': '5', 'VI': '6',
+    'VII': '7', 'VIII': '8', 'IX': '9', 'X': '10', 'XI': '11', 'XII': '12',
+    'XIII': '13', 'XIV': '14', 'XV': '15', 'XVI': '16', 'XVII': '17',
+    'XVIII': '18', 'XIX': '19', 'XX': '20',
+}
 
 SQL_CRIAR = """
     CREATE TABLE IF NOT EXISTS c_estab_geo (
@@ -143,8 +170,13 @@ def normalizar(texto):
 
 
 def canonico(texto):
-    """Logradouro canonico: normaliza, expande abreviacao e tira o titulo."""
-    tokens = [ABREVIACOES.get(t, t) for t in normalizar(texto).split()]
+    """Logradouro canonico: normaliza, expande abreviacao/numero e tira o titulo."""
+    tokens = []
+    for t in normalizar(texto).split():
+        t = ABREVIACOES.get(t, t)
+        t = NUMEROS.get(t, t)
+        t = ROMANOS.get(t, t)
+        tokens.append(t)
     return ' '.join(t for t in tokens if t not in TITULOS)
 
 
