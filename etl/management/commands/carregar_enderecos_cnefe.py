@@ -23,8 +23,11 @@ Casamento (dois niveis, medidos em 24/11/2026 em SC):
     2. rua    - CEP + logradouro; a coordenada e a media dos enderecos daquela
                 rua no CEP
     O que sobra fica sem linha em c_estab_geo e o app continua usando o c_ceps.
-    Medido em SC (24/11/2026): 52,1% exato + 20,9% de rua = 73,0%; em Joinville,
-    65,1% + 23,3% = 88,5% (a cidade grande casa bem melhor que o interior).
+    Medido em SC (10/12/2026, normalizacao ampliada): 51,2% exato + 20,6%
+    de rua = 71,8% (2.614.679 de 3.639.756). A validacao em 20 mil amostras
+    mostrou 68,4% -> 71,7% no casamento de logradouro (+3,3 p.p.) com a
+    ampliacao das tabelas de titulos/abreviacoes/numeros. Em Joinville
+    (24/11/2026): 65,1% + 23,3% = 88,5% (cidade grande casa melhor).
 
 Normalizacao (a parte que decide o resultado): acento, caixa e pontuacao fora;
 o logradouro do CNEFE vem separado em tipo (`NOM_TIPO_SEGLOGR`) e titulo
