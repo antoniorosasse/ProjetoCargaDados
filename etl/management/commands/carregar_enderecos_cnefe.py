@@ -45,6 +45,16 @@ Uso:
     python manage.py carregar_enderecos_cnefe --todas
     python manage.py carregar_enderecos_cnefe --uf SC --dry-run
     python manage.py carregar_enderecos_cnefe --uf SC --limite 5000
+
+Memoria: o dicionario do CNEFE fica inteiro em RAM. SP (22,9 M enderecos)
+passa de ~9 GB e estoura em maquina com pouca RAM livre; para isso o
+--cep-prefixo processa so uma faixa de CEP (o dicionario cai para ~0,5 GB).
+Os zips fatiados ficam em DataSetsTeste/Ceps/cnefe/sp_split/ (gerados por
+`split_sp2.py`; o CNEFE 2022 e estatico, entao o fatiado e reaproveitavel
+entre cargas da RFB).
+
+    python manage.py carregar_enderecos_cnefe --uf SP --cep-prefixo 01 \
+        --arquivo ~/ProjetosPython/DataSetsTeste/Ceps/cnefe/sp_split/35_SP_01.zip
 """
 import csv
 import io
@@ -232,6 +242,9 @@ class Command(BaseCommand):
                             help='Carrega as 27 UFs (demora horas)')
         parser.add_argument('--arquivo', type=str,
                             help='Caminho do zip do CNEFE (padrao: DataSetsTeste/Ceps/cnefe)')
+        parser.add_argument('--cep-prefixo', type=str, dest='cep_prefixo',
+                            help='Processa so CEPs com este prefixo (ex.: 0). '
+                                 'Reduz a memoria para UFs grandes (SP).')
         parser.add_argument('--limite', type=int,
                             help='Processa no maximo N estabelecimentos da UF (teste)')
         parser.add_argument('--dry-run', action='store_true',
@@ -311,9 +324,12 @@ class Command(BaseCommand):
                 leitor = csv.DictReader(
                     io.TextIOWrapper(f, encoding='utf-8', errors='replace'),
                     delimiter=';')
+                prefixo = (options.get('cep_prefixo') or '').strip()
                 for linha in leitor:
                     cep = (linha['CEP'] or '').strip()
                     if len(cep) != 8:
+                        continue
+                    if prefixo and not cep.startswith(prefixo):
                         continue
                     try:
                         lat = float(linha['LATITUDE'])
@@ -344,8 +360,14 @@ class Command(BaseCommand):
             f'{len(rua)} ruas ({time.time() - inicio:.0f}s)')
 
         # 2) percorre os estabelecimentos da UF e monta o CSV para o COPY.
-        sql = SQL_ROWS_UF + (' LIMIT %s' if options['limite'] else '')
-        params = [uf] + ([options['limite']] if options['limite'] else [])
+        sql = SQL_ROWS_UF
+        params = [uf]
+        if options.get('cep_prefixo'):
+            sql += ' AND cep LIKE %s'
+            params.append(options['cep_prefixo'] + '%')
+        if options['limite']:
+            sql += ' LIMIT %s'
+            params.append(options['limite'])
         cur_rfb = conn_rfb.cursor(name=f'rfb_{uf}')
         cur_rfb.itersize = 50000
         cur_rfb.execute(sql, params)

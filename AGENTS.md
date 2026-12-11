@@ -96,9 +96,10 @@ decisoes que nao se reabrem).
     # (desvio endereco x centroide do CEP). Leem os 27 zips de DataSetsTeste/Ceps/cnefe.
     # Idempotente; o publica_lote.sh roda scripts/atualiza_enderecos.sh antes do envio.
     python manage.py carregar_enderecos_cnefe --uf SC           # 1 UF, ~7-9 min
-    python manage.py carregar_enderecos_cnefe --todas           # sequencial
+    python manage.py carregar_enderecos_cnefe --uf SP --cep-prefixo 01 --arquivo ...sp_split/35_SP_01.zip
+    python manage.py carregar_enderecos_cnefe --todas           # sequencial (NAO usar: SP estoura a RAM)
     python manage.py carregar_folga_ceps --todas                # ~15 min
-    scripts/atualiza_enderecos.sh    # as duas em sequencia, 4 processos (memoria controlada)
+    scripts/atualiza_enderecos.sh    # padrao: 4 processos, memoria controlada, SP em blocos por CEP
 
     # Municipios: cria c_municipios_geo (TOM <-> IBGE <-> UF + centroide)
     # espinha = c_municipios (todo TOM do CNPJ tem linha); centroide = c_ceps

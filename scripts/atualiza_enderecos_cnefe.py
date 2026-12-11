@@ -37,6 +37,14 @@ RESERVA_MB = 2500          # nunca deixar a maquina com menos que isso
 MEM_POR_MB_ZIP = 8         # estimativa conservadora por MB de zip
 MEM_BASE_MB = 500
 
+# SP tem 22,9 M enderecos no CNEFE; o dicionario inteiro passa de ~9 GB e
+# estoura em maquina com pouca RAM. Processa-se em blocos por prefixo de CEP
+# (zips fatiados em sp_split/). O CNEFE 2022 e estatico: o fatiado e
+# reaproveitavel entre cargas da RFB.
+SP_BLOCOS = ['01', '02', '03', '04', '05', '06', '07', '08', '09',
+             '11', '12', '13', '14', '15', '16', '17', '18', '19']
+SP_SPLIT = CNEFE / 'sp_split'
+
 
 def memoria_disponivel_mb():
     for linha in Path('/proc/meminfo').read_text().splitlines():
@@ -46,7 +54,21 @@ def memoria_disponivel_mb():
 
 
 def estimar(uf):
+    if uf.startswith('SP/'):
+        return 700           # cada bloco ~0,5 GB
     return TAMANHOS[uf] * MEM_POR_MB_ZIP + MEM_BASE_MB
+
+
+def itens(uf):
+    """Expande uma UF em (rotulo, comando): SP vira N blocos por CEP."""
+    if uf == 'SP':
+        return [(f'SP/{d}', ['nice', '-n', '10', str(VENV), 'manage.py',
+                             'carregar_enderecos_cnefe', '--uf', 'SP',
+                             '--cep-prefixo', d, '--arquivo',
+                             str(SP_SPLIT / f'35_SP_{d}.zip')])
+                for d in SP_BLOCOS]
+    return [(uf, ['nice', '-n', '10', str(VENV), 'manage.py',
+                  'carregar_enderecos_cnefe', '--uf', uf])]
 
 
 def registrar(msg):
@@ -56,23 +78,23 @@ def registrar(msg):
 
 
 def main():
-    restantes = sorted(TAMANHOS, key=lambda u: TAMANHOS[u])
-    restantes = [u for u in restantes if u != 'SC']
+    restantes = []
+    for uf in sorted(TAMANHOS, key=lambda u: TAMANHOS[u]):
+        if uf != 'SC':
+            restantes.extend(itens(uf))
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    LOG.write_text('inicio: ' + ', '.join(restantes) + '\n')
+    LOG.write_text('inicio: ' + ', '.join(r for r, _ in restantes) + '\n')
     rodando = {}
     falhas = []
 
     while restantes or rodando:
         # Lanca enquanto houver memoria e vaga.
         while restantes and len(rodando) < MAX_CONCORRENTES:
-            uf = restantes[0]
+            uf, cmd = restantes[0]
             livre = memoria_disponivel_mb()
             if livre - estimar(uf) < RESERVA_MB and rodando:
                 break
             restantes.pop(0)
-            cmd = ['nice', '-n', '10', str(VENV), 'manage.py',
-                   'carregar_enderecos_cnefe', '--uf', uf]
             proc = subprocess.Popen(cmd, cwd=BASE, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True)
             rodando[proc] = (uf, time.time())
